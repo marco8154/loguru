@@ -2044,9 +2044,10 @@ class Logger:
     @staticmethod
     def _find_iter(fileobj, regex, chunk):
         buffer = fileobj.read(0)
+        size = chunk
 
         while True:
-            text = fileobj.read(chunk)
+            text = fileobj.read(size)
             buffer += text
             matches = list(regex.finditer(buffer))
 
@@ -2058,6 +2059,11 @@ class Logger:
                 end = matches[-2].end()
                 buffer = buffer[end:]
                 yield from matches[:-1]
+                size = chunk
+            elif chunk is not None and 0 < chunk < len(buffer):
+                # The whole buffer is searched again at each iteration. If it can't be shrunk,
+                # increase the size of the next read to avoid quadratic time complexity.
+                size = len(buffer)
 
     @staticmethod
     def _template_to_string(template):

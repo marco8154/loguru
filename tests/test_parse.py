@@ -108,6 +108,25 @@ def test_greedy_pattern():
     assert result == [dict(a="a" * 100)] * 1000
 
 
+@pytest.mark.parametrize(
+    "text", ["a" * 10000 + "B", "B" + "a" * 10000 + "B"], ids=["no_match", "single_match"]
+)
+def test_number_of_reads_with_few_matches(text):
+    class File(io.StringIO):
+        reads = 0
+
+        def read(self, size=-1):
+            self.reads += 1
+            return super().read(size)
+
+    with File(text) as file:
+        result = list(logger.parse(file, r"(?P<b>B)", chunk=10))
+        reads = file.reads
+
+    assert result == [dict(b="B")] * text.count("B")
+    assert reads < 50
+
+
 def test_cast_dict(tmp_path):
     file = tmp_path / "test.log"
     file.write_text("[123] [1.1] [2017-03-29 11:11:11]\n")

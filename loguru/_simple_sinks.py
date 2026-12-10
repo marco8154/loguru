@@ -103,6 +103,13 @@ class StandardSink:
         record.process = raw_record["process"].id
         record.processName = raw_record["process"].name
 
+        # The "LogRecord" is created when the sink is called, which can be much later than the
+        # logging call (e.g. when "enqueue=True"). Use the time of the Loguru record instead.
+        created = raw_record["time"].timestamp()
+        record.relativeCreated += (created - record.created) * 1000
+        record.created = created
+        record.msecs = raw_record["time"].microsecond // 1000 + 0.0
+
         self._handler.handle(record)
 
     def stop(self):

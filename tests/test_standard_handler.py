@@ -1,8 +1,17 @@
+import datetime
 import multiprocessing
 import os
 import sys
 import threading
-from logging import FileHandler, Filter, Formatter, Handler, NullHandler, StreamHandler
+from logging import (
+    FileHandler,
+    Filter,
+    Formatter,
+    Handler,
+    NullHandler,
+    StreamHandler,
+    makeLogRecord,
+)
 
 import pytest
 
@@ -306,3 +315,40 @@ def test_process_info_with_enqueue_spawn(capsys):
     out, err = capsys.readouterr()
     assert out == "{} {}\n".format(process.name, process.ident)
     assert err == ""
+
+
+@pytest.mark.parametrize("enqueue", [False, True])
+def test_record_time_matches_loguru_time(capsys, enqueue):
+    handler = StreamHandler(sys.stdout)
+    handler.setFormatter(Formatter("%(created)f %(msecs)d %(asctime)s"))
+
+    tz = datetime.timezone(datetime.timedelta(hours=2))
+    time = datetime.datetime(2020, 1, 2, 3, 4, 5, 678901, tzinfo=tz)
+
+    logger.add(handler, format="{message}", enqueue=enqueue)
+    logger.patch(lambda record: record.update(time=time)).info("Test")
+    logger.complete()
+
+    created = time.timestamp()
+    asctime = Formatter().formatTime(makeLogRecord({"created": created, "msecs": 678.0}))
+
+    out, err = capsys.readouterr()
+    assert out == "{:f} 678 {}\n".format(created, asctime)
+    assert err == ""
+
+
+def test_record_relative_created_matches_loguru_time(capsys):
+    records = []
+
+    class ListHandler(Handler):
+        def emit(self, record):
+            records.append(record)
+
+    logger.add(ListHandler(), format="{message}")
+    logger.patch(
+        lambda record: record.update(time=record["time"] - datetime.timedelta(seconds=10))
+    ).info("Test")
+
+    (record,) = records
+    reference = makeLogRecord({})
+    assert record.relativeCreated == pytest.approx(reference.relativeCreated - 10000, abs=1000)
